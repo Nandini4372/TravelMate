@@ -1,0 +1,162 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL',
+          'homeCity', 'phone', 'defaultFoodPreference',
+          'emergencyContactName', 'emergencyContactPhone',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('homeCity' in data) || (data.homeCity is string && data.homeCity.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && (!('defaultFoodPreference' in data) || (data.defaultFoodPreference is string && data.defaultFoodPreference.size() <= 80))
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 120))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 24))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTripPlan(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'tripName', 'startPlace', 'stopPlace',
+          'stepPlaces', 'transportMode', 'days', 'foodPreference', 'members',
+          'budgetInr', 'estimatedTotalInr', 'budgetAdjusted', 'budgetNote',
+          'selectedTransport', 'selectedStay', 'selectedPlaces', 'selectedFood',
+          'dailyItinerary', 'routeCoordinates', 'emergencyContacts', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'tripName', 'startDate', 'endDate',
+          'startPlace', 'stopPlace',
+          'stepPlaces', 'transportMode', 'days', 'foodPreference', 'members',
+          'budgetInr', 'estimatedTotalInr', 'budgetAdjusted', 'budgetNote',
+          'selectedTransport', 'selectedStay', 'selectedPlaces', 'selectedFood',
+          'dailyItinerary', 'routeCoordinates', 'emergencyContacts', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.tripName is string && data.tripName.size() >= 2 && data.tripName.size() <= 140
+        && (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 20))
+        && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 20))
+        && data.startPlace is string && data.startPlace.size() >= 2 && data.startPlace.size() <= 200
+        && data.stopPlace is string && data.stopPlace.size() >= 2 && data.stopPlace.size() <= 200
+        && data.stepPlaces is list && data.stepPlaces.size() <= 8
+        && (data.stepPlaces.size() == 0 || (data.stepPlaces[0] is string && data.stepPlaces[0].size() <= 200))
+        && data.transportMode is string && data.transportMode.size() >= 2 && data.transportMode.size() <= 80
+        && data.days is number && data.days >= 1 && data.days <= 30
+        && data.foodPreference is string && data.foodPreference.size() >= 2 && data.foodPreference.size() <= 80
+        && data.members is number && data.members >= 1 && data.members <= 30
+        && data.budgetInr is number && data.budgetInr >= 500 && data.budgetInr <= 10000000
+        && data.estimatedTotalInr is number && data.estimatedTotalInr >= 0 && data.estimatedTotalInr <= 20000000
+        && data.budgetAdjusted is bool
+        && data.budgetNote is string && data.budgetNote.size() <= 500
+        && data.selectedTransport is map && data.selectedTransport.keys().size() <= 20
+        && data.selectedStay is map && data.selectedStay.keys().size() <= 20
+        && data.selectedPlaces is list && data.selectedPlaces.size() <= 30
+        && (data.selectedPlaces.size() == 0 || data.selectedPlaces[0] is map)
+        && data.selectedFood is list && data.selectedFood.size() <= 30
+        && (data.selectedFood.size() == 0 || data.selectedFood[0] is map)
+        && data.dailyItinerary is list && data.dailyItinerary.size() <= 31
+        && (data.dailyItinerary.size() == 0 || data.dailyItinerary[0] is map)
+        && data.routeCoordinates is list && data.routeCoordinates.size() <= 12
+        && (data.routeCoordinates.size() == 0 || data.routeCoordinates[0] is map)
+        && data.emergencyContacts is map && data.emergencyContacts.keys().size() <= 12
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoURL',
+          'homeCity', 'phone', 'defaultFoodPreference',
+          'emergencyContactName', 'emergencyContactPhone',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId)
+        && (existing().isPublic == true || (isSignedIn() && existing().ownerId == request.auth.uid));
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(tripId)
+        && isValidTripPlan(incoming())
+        && incoming().id == tripId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(tripId)
+        && existing().ownerId == request.auth.uid
+        && isValidTripPlan(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'tripName', 'startDate', 'endDate', 'budgetInr', 'estimatedTotalInr',
+            'budgetAdjusted', 'budgetNote', 'selectedTransport', 'selectedStay',
+            'selectedPlaces', 'selectedFood', 'dailyItinerary', 'isPublic', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(tripId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

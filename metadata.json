@@ -1,0 +1,6 @@
+{
+  "name": "TravelMate",
+  "description": "Direct-to-host Indian travel planner with INR budget optimization, live Google Maps routing, local stays, food discovery, and shareable animated itineraries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
